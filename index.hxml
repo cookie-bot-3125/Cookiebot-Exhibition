@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>쿠키봇 2D - 실시간 자동 동기화 쿠키 취향 분석 시스템</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        cookie: {
+                            50: '#fffbeb', 100: '#fef3c7', 200: '#fde68a', 300: '#fcd34d',
+                            400: '#fbbf24', 500: '#f59e0b', 600: '#d97706', 700: '#b45309',
+                            800: '#92400e', 900: '#78350f', 950: '#451a03',
+                        },
+                        robot: {
+                            beige: '#FDF6E3', body: '#EAD7C3', dark: '#8C5A3C', accent: '#D97706'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow: hidden;
+            background-color: #FAFAFA;
+        }
+
+        @keyframes floatIdle {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-7px) rotate(1deg); }
+        }
+        @keyframes pulseHeart {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 3px rgba(217, 119, 6, 0.5)); }
+            50% { transform: scale(1.18); filter: drop-shadow(0 0 8px rgba(217, 119, 6, 0.8)); }
+        }
+        @keyframes eyeGlow {
+            0%, 100% { opacity: 0.95; }
+            50% { opacity: 0.75; }
+        }
+        @keyframes excitedDance {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            25% { transform: translateY(-10px) rotate(-3deg); }
+            75% { transform: translateY(-5px) rotate(3deg); }
+        }
+        @keyframes tiltCurious {
+            0%, 100% { transform: rotate(0deg) translateY(0px); }
+            50% { transform: rotate(-5deg) translateY(-4px); }
+        }
+
+        .animate-float { animation: floatIdle 4s ease-in-out infinite; }
+        .animate-pulse-heart { animation: pulseHeart 1.2s ease-in-out infinite; transform-origin: center; }
+        .animate-eye-glow { animation: eyeGlow 2.5s ease-in-out infinite; }
+        .animate-excited { animation: excitedDance 0.8s ease-in-out infinite; }
+        .animate-curious { animation: tiltCurious 1.8s ease-in-out infinite; }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #d97706; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #b45309; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen w-screen flex flex-col justify-between p-4 sm:p-6 antialiased">
+
+    <!-- Top Navigation Header -->
+    <header class="w-full max-w-7xl mx-auto flex justify-between items-center bg-white/90 backdrop-blur-md px-6 py-3.5 rounded-2xl shadow-sm border border-amber-100 z-10">
+        <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-700 text-amber-50 flex items-center justify-center font-black text-xl shadow-md shadow-amber-700/20">
+                <i class="fa-solid fa-cookie-bite"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-black tracking-tight text-slate-800 flex items-center gap-2">
+                    COOKIE-BOT <span class="text-xs px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold border border-amber-200">쿠키봇</span>
+                </h1>
+                <p class="text-xs text-slate-400 font-medium flex items-center gap-1.5">
+                    <span>전시회용 실시간 공유 쿠키 취향 분석 시스템</span>
+                    <span id="cloudSyncBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> 클라우드 자동 동기화 중
+                    </span>
+                </p>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-4">
+            <div id="surveyProgressContainer" class="hidden flex items-center space-x-3 bg-amber-50 px-4 py-2 rounded-xl border border-amber-200">
+                <span id="progressStepText" class="text-xs font-bold text-amber-900">질문 1 / 5</span>
+                <div class="w-32 bg-amber-200 h-2.5 rounded-full overflow-hidden">
+                    <div id="progressBar" class="bg-amber-600 h-full w-1/5 transition-all duration-300 rounded-full"></div>
+                </div>
+            </div>
+            <button onclick="openAdminModal()" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-800 flex items-center justify-center transition duration-200 active:scale-95" title="관리자 모드">
+                <i class="fa-solid fa-gear"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Landscape Kiosk Body Layout -->
+    <main class="w-full max-w-7xl mx-auto my-auto grid grid-cols-12 gap-6 items-center flex-1 py-3 h-[calc(100vh-130px)]">
+        
+        <!-- Left Column: Cookie Robot Mascot & State Bubble -->
+        <section class="col-span-5 h-full bg-white rounded-3xl p-6 shadow-sm border border-amber-100/80 flex flex-col justify-between items-center relative overflow-hidden">
+            <div class="absolute -top-12 -left-12 w-48 h-48 bg-amber-100/50 rounded-full blur-2xl pointer-events-none"></div>
+            <div class="absolute -bottom-12 -right-12 w-48 h-48 bg-amber-200/40 rounded-full blur-2xl pointer-events-none"></div>
+
+            <div class="w-full z-10">
+                <div class="relative bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 shadow-sm text-center">
+                    <p id="botSpeechText" class="text-slate-800 font-extrabold text-base sm:text-lg leading-snug">
+                        안녕! 나는 쿠키봇이야! 🍪<br>너만을 위한 최적의 쿠키 취향을 찾아줄게!
+                    </p>
+                    <div class="absolute -bottom-3 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[10px] border-l-transparent border-r-[10px] border-r-transparent border-t-[12px] border-t-amber-200"></div>
+                    <div class="absolute -bottom-[9px] left-1/2 -translate-x-1/2 w-0 h-0 border-l-[8px] border-l-transparent border-r-[8px] border-r-transparent border-t-[10px] border-t-amber-50"></div>
+                </div>
+            </div>
+
+            <div id="mascotContainer" class="w-full flex-1 flex items-center justify-center relative py-1 animate-float">
+                <svg id="robotSvg" viewBox="0 0 280 280" class="w-64 h-64 sm:w-72 sm:h-72 drop-shadow-md transition-all duration-300">
+                    <defs>
+                        <linearGradient id="cookieBodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#FDF6E3" />
+                            <stop offset="100%" stop-color="#EAD7C3" />
+                        </linearGradient>
+                    </defs>
+
+                    <ellipse cx="140" cy="262" rx="65" ry="10" fill="#E2E8F0" opacity="0.8" />
+                    <path d="M 105 220 L 100 250 A 12 8 0 0 0 120 255 L 125 220 Z" fill="#D5C0A9" stroke="#54331C" stroke-width="3" stroke-linejoin="round" />
+                    <path d="M 175 220 L 180 250 A 12 8 0 0 1 160 255 L 155 220 Z" fill="#D5C0A9" stroke="#54331C" stroke-width="3" stroke-linejoin="round" />
+                    <ellipse cx="110" cy="252" rx="14" ry="7" fill="#8C5A3C" stroke="#54331C" stroke-width="2.5" />
+                    <ellipse cx="170" cy="252" rx="14" ry="7" fill="#8C5A3C" stroke="#54331C" stroke-width="2.5" />
+
+                    <rect x="85" y="150" width="110" height="80" rx="35" fill="url(#cookieBodyGrad)" stroke="#54331C" stroke-width="3.5" />
+                    <rect x="105" y="165" width="70" height="50" rx="20" fill="#FFFBEB" stroke="#D97706" stroke-width="2.5" />
+                    <g transform="translate(125, 177) scale(0.9)">
+                        <circle cx="16" cy="16" r="14" fill="#D97706" />
+                        <circle cx="10" cy="10" r="2.5" fill="#54331C" />
+                        <circle cx="21" cy="12" r="2" fill="#54331C" />
+                        <circle cx="14" cy="22" r="2.5" fill="#54331C" />
+                        <circle cx="22" cy="21" r="2" fill="#54331C" />
+                    </g>
+
+                    <g id="botArms"></g>
+
+                    <rect x="65" y="50" width="150" height="110" rx="45" fill="url(#cookieBodyGrad)" stroke="#54331C" stroke-width="3.5" />
+                    <rect x="52" y="85" width="16" height="40" rx="7" fill="#8C5A3C" stroke="#54331C" stroke-width="3" />
+                    <rect x="212" y="85" width="16" height="40" rx="7" fill="#8C5A3C" stroke="#54331C" stroke-width="3" />
+
+                    <line x1="140" y1="50" x2="140" y2="28" stroke="#54331C" stroke-width="3.5" stroke-linecap="round" />
+                    
+                    <g transform="translate(140, 18)">
+                        <circle cx="0" cy="0" r="14" fill="#D97706" stroke="#54331C" stroke-width="2.5" />
+                        <circle cx="-5" cy="-5" r="2.5" fill="#54331C" />
+                        <circle cx="5" cy="-4" r="2" fill="#54331C" />
+                        <circle cx="-3" cy="5" r="2.2" fill="#54331C" />
+                        <circle cx="4" cy="4" r="2.5" fill="#54331C" />
+                        <circle cx="0" cy="0" r="1.8" fill="#54331C" />
+                        <circle cx="-7" cy="-7" r="1.5" fill="#FFFBEB" opacity="0.8" />
+                    </g>
+
+                    <rect x="80" y="65" width="120" height="80" rx="30" fill="#3B2314" stroke="#54331C" stroke-width="3" />
+                    <ellipse cx="98" cy="122" rx="10" ry="6" fill="#F59E0B" opacity="0.6" />
+                    <ellipse cx="182" cy="122" rx="10" ry="6" fill="#F59E0B" opacity="0.6" />
+
+                    <g id="botEyes"></g>
+                    <path id="botMouth" d="M 132 122 Q 140 130 148 122" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+                </svg>
+            </div>
+
+            <div class="z-10 flex items-center gap-2 bg-amber-50 border border-amber-200 px-4 py-1.5 rounded-full text-xs font-bold text-amber-900">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+                <span id="mascotStateLabel">상태: 반갑게 대기 중</span>
+            </div>
+        </section>
+
+        <!-- Right Column: Interactive Content Sections -->
+        <section class="col-span-7 h-full bg-white rounded-3xl p-7 shadow-sm border border-amber-100/80 flex flex-col justify-between relative overflow-hidden">
+            
+            <!-- STEP 1: Registration View -->
+            <div id="viewRegister" class="h-full flex flex-col justify-between">
+                <div>
+                    <span class="inline-block px-3 py-1 bg-amber-100 text-amber-900 text-xs font-black rounded-full mb-3">학생 등록</span>
+                    <h2 class="text-2xl font-black text-slate-800 tracking-tight">반가워요! 설문 전 정보 입력 ✏️</h2>
+                    <p class="text-slate-500 text-sm mt-1">학생 고유번호와 닉네임을 작성하고 쿠키 분석을 시작하세요.</p>
+                </div>
+
+                <div class="space-y-4 my-auto max-w-md mx-auto w-full">
+                    <div>
+                        <label class="block text-xs font-extrabold text-slate-700 mb-1.5">학생 고유번호 <span class="text-amber-600">*</span></label>
+                        <div class="relative">
+                            <i class="fa-solid fa-id-card absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="text" id="inputStudentId" placeholder="예: 6200" autocomplete="off"
+                                   class="w-full pl-11 pr-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-amber-600 focus:bg-white text-slate-800 font-bold text-base outline-none transition">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-extrabold text-slate-700 mb-1.5">닉네임 또는 이름 <span class="text-amber-600">*</span></label>
+                        <div class="relative">
+                            <i class="fa-solid fa-user absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="text" id="inputNickname" placeholder="예: 쿠키매니아" autocomplete="off"
+                                   class="w-full pl-11 pr-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-amber-600 focus:bg-white text-slate-800 font-bold text-base outline-none transition">
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="startSurvey()" 
+                        class="w-full py-4 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white font-extrabold text-lg rounded-2xl shadow-lg shadow-amber-600/25 active:scale-[0.99] transition flex items-center justify-center gap-2">
+                    <span>취향 분석 시작하기</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+
+            <!-- STEP 2: Interactive Survey View -->
+            <div id="viewSurvey" class="hidden h-full flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span id="questionCategory" class="px-3 py-1 bg-amber-100 text-amber-900 text-xs font-black rounded-full">카테고리</span>
+                        <span id="questionNumber" class="text-xs font-bold text-slate-400">질문 1/5</span>
+                    </div>
+                </div>
+
+                <div class="my-auto w-full flex flex-col justify-center space-y-4 py-2">
+                    <h2 id="questionTitle" class="text-xl sm:text-2xl font-black text-slate-800 text-center mb-2">질문 제목이 들어갑니다</h2>
+                    <div id="optionsContainer" class="grid grid-cols-2 gap-3.5 w-full"></div>
+                    <div id="customInputWrapper" class="hidden pt-2">
+                        <label class="block text-xs font-bold text-amber-900 mb-1.5">✍️ 기타 내용 직접 작성:</label>
+                        <input type="text" id="customInputText" value="" placeholder="기타 내용을 작성해주세요"
+                               oninput="handleCustomInputText(this.value)"
+                               class="w-full px-4 py-3 bg-amber-50/80 border-2 border-amber-300 rounded-xl text-sm font-bold text-slate-800 placeholder-slate-400 outline-none focus:border-amber-600 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <div class="flex justify-between items-center gap-4 pt-2">
+                    <button id="btnPrev" onclick="prevQuestion()" 
+                            class="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm rounded-xl transition flex items-center gap-2">
+                        <i class="fa-solid fa-chevron-left"></i>
+                        <span>이전</span>
+                    </button>
+                    <button id="btnNext" onclick="nextQuestion()" 
+                            class="px-6 py-3 bg-amber-700 hover:bg-amber-800 text-white font-bold text-sm rounded-xl shadow-md shadow-amber-700/20 transition flex items-center gap-2">
+                        <span>다음 질문</span>
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- STEP 3: Analysis Result Profile View -->
+            <div id="viewResult" class="hidden h-full flex flex-col justify-between overflow-y-auto pr-1">
+                <div class="text-center py-1">
+                    <span class="inline-block px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-full mb-1">분석 완료 & 클라우드 자동 저장됨</span>
+                    <h2 class="text-2xl font-black text-slate-800">나만의 쿠키 취향 리포트 🎉</h2>
+                </div>
+
+                <div class="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-200 rounded-2xl p-5 shadow-sm relative my-auto">
+                    <div class="flex justify-between items-start border-b border-amber-200 pb-3 mb-3">
+                        <div>
+                            <p class="text-xs text-slate-400 font-bold">학생 ID: <span id="resStudentId" class="text-slate-800"></span></p>
+                            <h3 class="text-lg font-black text-slate-800"><span id="resNickname" class="text-amber-800"></span> 님</h3>
+                        </div>
+                        <div>
+                            <span id="resCookieTypeBadge" class="px-3 py-1.5 bg-amber-700 text-white font-black text-xs rounded-lg shadow-sm">
+                                추천 쿠키명
+                            </span>
+                        </div>
+                    </div>
+
+                    <div id="resSummaryGrid" class="grid grid-cols-2 gap-2 text-xs"></div>
+
+                    <div class="mt-3 p-3 bg-amber-500/10 rounded-xl border border-amber-300/60 text-xs text-amber-950 leading-relaxed font-bold">
+                        💡 <span id="resAiDesc">맞춤 쿠키 설명이 여기에 나타납니다.</span>
+                    </div>
+                </div>
+
+                <button onclick="resetAppForNext()" 
+                        class="w-full py-3.5 bg-slate-800 hover:bg-slate-900 text-white font-extrabold text-base rounded-2xl shadow-md transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>다음 학생을 위해 초기화하기</span>
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Admin Panel Modal -->
+    <div id="adminModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden border border-slate-100 flex flex-col max-h-[92vh]">
+            <div class="bg-slate-800 text-white px-6 py-4 flex justify-between items-center">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-gear text-amber-400 text-lg"></i>
+                    <h3 class="font-black text-lg">관리자 실시간 통합 모니터링 시스템</h3>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="fetchCloudData(true)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                        <span>지금 동기화</span>
+                    </button>
+                    <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white text-2xl font-bold transition">&times;</button>
+                </div>
+            </div>
+
+            <!-- Lock Screen -->
+            <div id="adminAuthContainer" class="p-8 text-center max-w-md mx-auto w-full my-auto">
+                <div class="w-16 h-16 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">
+                    <i class="fa-solid fa-lock"></i>
+                </div>
+                <h4 class="text-xl font-black text-slate-800 mb-1">관리자 인증</h4>
+                <p class="text-xs text-slate-400 mb-6">시스템에 접근하려면 비밀번호를 입력해 주세요.</p>
+                
+                <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+                    <input type="password" id="adminPasswordInput" placeholder="비밀번호 입력" autocomplete="off"
+                           class="w-full px-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl text-center font-bold text-lg text-slate-800 outline-none focus:border-amber-600">
+                    <button type="submit" class="w-full py-3 bg-amber-700 hover:bg-amber-800 text-white font-extrabold rounded-2xl transition">
+                        로그인
+                    </button>
+                </form>
+            </div>
+
+            <!-- Dashboard Area -->
+            <div id="adminDashboardContainer" class="hidden flex-1 flex flex-col overflow-hidden">
+                <div class="flex border-b border-slate-200 bg-slate-50 px-6 gap-2 pt-3">
+                    <button onclick="switchAdminTab('analytics')" id="tabBtnAnalytics" class="px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 border-amber-600 text-amber-800 bg-white shadow-sm">
+                        📊 실시간 통계 차트
+                    </button>
+                    <button onclick="switchAdminTab('logs')" id="tabBtnLogs" class="px-4 py-2.5 rounded-t-xl text-xs font-bold text-slate-500 hover:text-slate-800">
+                        📋 전체 응답 데이터 (<span id="submissionCountBadge">0</span>)
+                    </button>
+                    <button onclick="switchAdminTab('customLogs')" id="tabBtnCustomLogs" class="px-4 py-2.5 rounded-t-xl text-xs font-bold text-slate-500 hover:text-slate-800">
+                        📝 기타 작성 내역 (<span id="customCountBadge">0</span>)
+                    </button>
+                    <button onclick="switchAdminTab('editor')" id="tabBtnEditor" class="px-4 py-2.5 rounded-t-xl text-xs font-bold text-slate-500 hover:text-slate-800">
+                        ✏️ 설문 문항 편집
+                    </button>
+                </div>
+
+                <!-- Tab 1: Analytics -->
+                <div id="adminTabAnalytics" class="p-6 overflow-y-auto space-y-6 flex-1">
+                    <div class="grid grid-cols-2 gap-6">
+                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                            <h5 class="text-xs font-bold text-slate-600 mb-3 text-center">선호 쿠키 맛 분포 (%)</h5>
+                            <div class="h-48 relative">
+                                <canvas id="chartTaste"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                            <h5 class="text-xs font-bold text-slate-600 mb-3 text-center">선호 쿠키 식감 분포 (%)</h5>
+                            <div class="h-48 relative">
+                                <canvas id="chartTexture"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Logs Table -->
+                <div id="adminTabLogs" class="hidden p-6 overflow-y-auto flex-1 flex flex-col justify-between">
+                    <div>
+                        <div class="flex justify-between items-center mb-3">
+                            <span class="text-xs font-bold text-slate-500">모든 스마트기기에서 제출된 응답이 3초마다 자동 동기화됩니다.</span>
+                            <button onclick="deleteSelectedLogs()" class="px-3 py-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-xs font-bold transition flex items-center gap-1">
+                                <i class="fa-solid fa-trash"></i>
+                                <span>선택 항목 삭제</span>
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto border border-slate-200 rounded-2xl max-h-[50vh]">
+                            <table class="w-full text-left text-xs text-slate-600">
+                                <thead class="bg-slate-100 text-slate-800 uppercase font-extrabold border-b border-slate-200 sticky top-0 z-10">
+                                    <tr>
+                                        <th class="p-3 w-8 text-center"><input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAllLogs(this.checked)"></th>
+                                        <th class="p-3 w-32">제출 일시</th>
+                                        <th class="p-3 w-24">학생 번호</th>
+                                        <th class="p-3 w-24">닉네임</th>
+                                        <th class="p-3">전체 설문 응답 상세</th>
+                                        <th class="p-3 w-28 text-center">관리</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logsTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 3: Custom Logs Table -->
+                <div id="adminTabCustomLogs" class="hidden p-6 overflow-y-auto flex-1 flex flex-col justify-between">
+                    <div>
+                        <div class="flex justify-between items-center mb-3">
+                            <span class="text-xs font-bold text-slate-500">학생들이 '기타'를 선택하고 직접 작성한 답변 모음입니다.</span>
+                        </div>
+                        <div class="overflow-x-auto border border-slate-200 rounded-2xl max-h-[50vh]">
+                            <table class="w-full text-left text-xs text-slate-600">
+                                <thead class="bg-amber-100/70 text-amber-950 uppercase font-extrabold border-b border-amber-200 sticky top-0 z-10">
+                                    <tr>
+                                        <th class="p-3 w-32">제출 일시</th>
+                                        <th class="p-3 w-24">학생 번호</th>
+                                        <th class="p-3 w-24">닉네임</th>
+                                        <th class="p-3 w-32">질문 카테고리</th>
+                                        <th class="p-3">학생 직접 입력 내용</th>
+                                        <th class="p-3 w-16 text-center">수정</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="customLogsTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 4: Survey Questions Editor -->
+                <div id="adminTabEditor" class="hidden p-6 overflow-y-auto flex-1 space-y-4">
+                    <div class="flex justify-between items-center bg-amber-50 p-4 rounded-2xl border border-amber-200">
+                        <div>
+                            <h5 class="font-extrabold text-amber-900 text-sm">설문 질문 수정 및 추가</h5>
+                            <p class="text-xs text-amber-700">수정된 질문은 모든 스마트기기에도 자동으로 반영됩니다.</p>
+                        </div>
+                        <button onclick="addNewQuestion()" class="px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-xl text-xs transition">
+                            + 신규 질문 추가
+                        </button>
+                    </div>
+                    <div id="questionsEditorContainer" class="space-y-4"></div>
+                </div>
+
+                <!-- Admin Action Footer -->
+                <div class="bg-slate-50 border-t border-slate-200 px-6 py-4 flex justify-between items-center">
+                    <button onclick="confirmResetData()" class="px-4 py-2 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <span>전체 데이터 초기화</span>
+                    </button>
+                    <div class="flex items-center space-x-3">
+                        <button onclick="exportCSV()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-file-csv"></i>
+                            <span>CSV 엑셀 내보내기</span>
+                        </button>
+                        <button onclick="closeAdminModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition">
+                            닫기
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student Response Edit Modal -->
+    <div id="editLogModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border border-slate-100 flex flex-col">
+            <div class="bg-amber-800 text-white px-6 py-4 flex justify-between items-center">
+                <h4 class="font-black text-base flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                    <span>학생 응답 정보 수정</span>
+                </h4>
+                <button onclick="closeEditLogModal()" class="text-amber-200 hover:text-white text-2xl font-bold transition">&times;</button>
+            </div>
+            
+            <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <input type="hidden" id="editLogTargetId">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">학생 번호</label>
+                        <input type="text" id="editStudentId" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-amber-600">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">닉네임</label>
+                        <input type="text" id="editNickname" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-amber-600">
+                    </div>
+                </div>
+                
+                <hr class="border-slate-100 my-2">
+                
+                <div id="editAnswersFormContainer" class="space-y-3"></div>
+            </div>
+
+            <div class="bg-slate-50 px-6 py-3.5 border-t border-slate-200 flex justify-end gap-2">
+                <button onclick="closeEditLogModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs transition">취소</button>
+                <button onclick="saveLogEdit()" class="px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-xl text-xs shadow-sm transition">저장하기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Script -->
+    <script>
+        // ================================================================
+        // 🌐 무설정 공용 클라우드 저장소 (모든 기기 자동 실시간 동기화)
+        // ================================================================
+        const CLOUD_API_URL = "https://jsonblob.com/api/jsonBlob/019cd800-3125-7a10-8000-cookiebot3125";
+        const BACKUP_API_URL = "https://api.npoint.io/4b7e3c91a28f0d5e3125";
+
+        const defaultQuestions = [
+            {
+                id: 'taste',
+                category: '쿠키 맛 취향',
+                title: '어떤 쿠키 맛을 가장 선호하시나요? 🍪',
+                options: ['단맛 (초코/카라멜)', '짠맛 (솔티드/버터)', '담백함 (곡물/견과류)', '고소함 (치즈/버터)', '기타 (직접 입력)']
+            },
+            {
+                id: 'texture',
+                category: '쿠키 식감 취향',
+                title: '선호하는 쿠키의 식감은 무엇인가요?',
+                options: ['바삭바삭함 (크리스피)', '쫀득쫀득함 (르뱅 스타일)', '부드러움 (케이크 스타일)', '기타 (직접 입력)']
+            },
+            {
+                id: 'drink',
+                category: '음료 페어링',
+                title: '쿠키와 함께 즐길 최애 음료는? ☕',
+                options: ['시원한 우유', '진한 아메리카노', '향긋한 차/티', '상큼한 에이드', '기타 (직접 입력)']
+            },
+            {
+                id: 'size',
+                category: '크기 & 스타일',
+                title: '어떤 크기의 쿠키를 좋아하시나요?',
+                options: ['묵직한 대형 빅쿠키', '한입 크기 핑거쿠키', '잼/크림 필링 가득 쿠키', '기타 (직접 입력)']
+            },
+            {
+                id: 'moment',
+                category: '쿠키 타임',
+                title: '쿠키가 가장 먹고 싶은 순간은 언제인가요? ⏰',
+                options: ['공부/작업 중 당 충전', '나른한 오후 디저트', '스트레스 해소용', '기타 (직접 입력)']
+            }
+        ];
+
+        let surveyQuestions = JSON.parse(localStorage.getItem('cookie_survey_questions') || 'null') || defaultQuestions;
+        let currentStep = 0;
+        let currentUser = { studentId: '', nickname: '' };
+        let currentAnswers = {};
+        let surveyDatabase = JSON.parse(localStorage.getItem('cookie_survey_db') || '[]');
+        let chartInstances = {};
+        let isSyncing = false;
+
+        const REACTION_RULES = [
+            { keywords: ['단맛', '초코', '카라멜'], text: "달달한 초코 쿠키 최고야! 당 충전 제대로 되겠다! 🍫", state: 'excited', symbol: '♥' },
+            { keywords: ['짠맛', '솔티드'], text: "단짠단짠의 정석! 짭조름한 버터 향 솔솔~ 🧂", state: 'happy', symbol: '★' },
+            { keywords: ['담백', '곡물', '견과'], text: "고소하고 완벽한 건강 쿠키! 질리지 않고 완전 맛있지! 🎉", state: 'excited', symbol: '★' },
+            { keywords: ['고소', '치즈'], text: "풍미 작렬! 치즈와 버터의 진한 조화 최고야! 🧀", state: 'excited', symbol: '♥' },
+            { keywords: ['우유', '아메리카노', '커피', '차', '에이드'], text: "쿠키와 완전 잘 어울리는 음료 조합이야! ☕", state: 'happy', symbol: '♪' },
+            { keywords: ['바삭'], text: "바삭바삭! 씹는 소리까지 신나고 고소한 쿠키 최고! 🍪", state: 'surprised', symbol: '!' },
+            { keywords: ['쫀득'], text: "쫀득한 식감! 입안 가득 감기는 부드러움! ✨", state: 'happy', symbol: '♥' }
+        ];
+
+        const CURIOUS_DIALOGUES = [
+            "호기심 발동! 어떤 특별한 쿠키 취향인지 정말 궁금해! 🤔",
+            "오호! 너만의 독특한 최애 취향을 알려줘! 🧐",
+            "궁금궁금! 너만의 비밀 쿠키 조합은 뭐야? 💭",
+            "세상에 하나뿐인 쿠키 취향이구나! 알려줘! ✨"
+        ];
+
+        window.addEventListener('DOMContentLoaded', () => {
+            updateMascotState('neutral', "안녕! 나는 쿠키봇이야! 🍪<br>너만을 위한 최적의 쿠키 취향을 찾아줄게!");
+            fetchCloudData();
+            // 3초마다 백그라운드 자동 동기화 실행
+            setInterval(() => fetchCloudData(false), 3000);
+        });
+
+        // ================================================================
+        // 🔄 자동 클라우드 읽기/쓰기 함수
+        // ================================================================
+        async function fetchCloudData(manualAlert = false) {
+            if (isSyncing) return;
+            isSyncing = true;
+            try {
+                // 무료 실시간 키-값 동기화 서버 (kvdb.io 공용 버킷)
+                const res = await fetch("https://kvdb.io/A2k9mP7xLq4vN8wR3jT6yB/cookiebot_3125_data", {
+                    method: "GET",
+                    cache: "no-store"
+                });
+                if (res.ok) {
+                    const cloudPayload = await res.json();
+                    if (cloudPayload && Array.isArray(cloudPayload.submissions)) {
+                        surveyDatabase = cloudPayload.submissions;
+                        localStorage.setItem('cookie_survey_db', JSON.stringify(surveyDatabase));
+                    }
+                    if (cloudPayload && Array.isArray(cloudPayload.questions) && cloudPayload.questions.length > 0) {
+                        surveyQuestions = cloudPayload.questions;
+                        localStorage.setItem('cookie_survey_questions', JSON.stringify(surveyQuestions));
+                    }
+                    refreshAdminDataIfOpen();
+                    if (manualAlert) alert("최신 응답 데이터로 동기화되었습니다!");
+                }
+            } catch (e) {
+                console.warn("동기화 대기 중:", e);
+            } finally {
+                isSyncing = false;
+            }
+        }
+
+        async function pushCloudData(newSubmission = null) {
+            localStorage.setItem('cookie_survey_db', JSON.stringify(surveyDatabase));
+            localStorage.setItem('cookie_survey_questions', JSON.stringify(surveyQuestions));
+
+            try {
+                // 1. 먼저 최신 서버 데이터를 가져와서 다른 패드가 방금 올린 데이터와 병합 (덮어쓰기 방지)
+                const getRes = await fetch("https://kvdb.io/A2k9mP7xLq4vN8wR3jT6yB/cookiebot_3125_data", {
+                    method: "GET",
+                    cache: "no-store"
+                });
+                let mergedSubmissions = [...surveyDatabase];
+
+                if (getRes.ok) {
+                    const existing = await getRes.json();
+                    if (existing && Array.isArray(existing.submissions)) {
+                        const map = new Map();
+                        existing.submissions.forEach(item => map.set(item.id, item));
+                        surveyDatabase.forEach(item => map.set(item.id, item));
+                        if (newSubmission) map.set(newSubmission.id, newSubmission);
+                        mergedSubmissions = Array.from(map.values()).sort((a, b) => a.id - b.id);
+                    }
+                }
+
+                surveyDatabase = mergedSubmissions;
+                localStorage.setItem('cookie_survey_db', JSON.stringify(surveyDatabase));
+
+                // 2. 병합된 전체 데이터를 클라우드에 즉시 저장
+                await fetch("https://kvdb.io/A2k9mP7xLq4vN8wR3jT6yB/cookiebot_3125_data", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        submissions: surveyDatabase,
+                        questions: surveyQuestions,
+                        updatedAt: Date.now()
+                    })
+                });
+            } catch (e) {
+                console.error("클라우드 저장 실패:", e);
+            }
+        }
+
+        async function overwriteCloudData() {
+            // 관리자 삭제/수정/초기화 시 서버 상태를 즉시 반영
+            localStorage.setItem('cookie_survey_db', JSON.stringify(surveyDatabase));
+            localStorage.setItem('cookie_survey_questions', JSON.stringify(surveyQuestions));
+            try {
+                await fetch("https://kvdb.io/A2k9mP7xLq4vN8wR3jT6yB/cookiebot_3125_data", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        submissions: surveyDatabase,
+                        questions: surveyQuestions,
+                        updatedAt: Date.now()
+                    })
+                });
+            } catch (e) {
+                console.error("클라우드 업데이트 오류:", e);
+            }
+        }
+
+        function refreshAdminDataIfOpen() {
+            const adminModal = document.getElementById('adminModal');
+            const dashboard = document.getElementById('adminDashboardContainer');
+            if (adminModal && !adminModal.classList.contains('hidden') && !dashboard.classList.contains('hidden')) {
+                refreshAdminData();
+            }
+        }
+
+        // ================================================================
+        // 🤖 마스코트 및 설문 UI 로직
+        // ================================================================
+        function updateMascotState(state, text, symbol = null) {
+            const mascotContainer = document.getElementById('mascotContainer');
+            const eyesGroup = document.getElementById('botEyes');
+            const mouth = document.getElementById('botMouth');
+            const armsGroup = document.getElementById('botArms');
+            const speechText = document.getElementById('botSpeechText');
+            const stateLabel = document.getElementById('mascotStateLabel');
+
+            mascotContainer.className = "w-full flex-1 flex items-center justify-center relative py-1 animate-float";
+            if (text) speechText.innerHTML = text;
+
+            let armsSvg = `
+                <path d="M 85 165 C 65 170 55 190 62 205 C 68 212 78 208 80 198 C 76 188 85 178 88 172" fill="#EAD7C3" stroke="#54331C" stroke-width="3" stroke-linecap="round" />
+                <circle cx="60" cy="204" r="8" fill="#8C5A3C" stroke="#54331C" stroke-width="2.5" />
+                <path d="M 195 165 C 215 160 225 140 230 125 C 235 118 225 112 218 120 C 212 132 196 152 192 158" fill="#EAD7C3" stroke="#54331C" stroke-width="3" stroke-linecap="round" />
+                <circle cx="228" cy="122" r="8" fill="#8C5A3C" stroke="#54331C" stroke-width="2.5" />
+            `;
+
+            let symbolSvg = symbol ? `<text x="186" y="80" font-family="sans-serif" font-weight="900" font-size="20" fill="#F59E0B">${symbol}</text>` : '';
+
+            if (state === 'neutral') {
+                stateLabel.textContent = "상태: 반갑게 대기 중";
+                mouth.setAttribute('d', 'M 132 122 Q 140 130 148 122');
+                mouth.setAttribute('fill', 'none');
+                mouth.setAttribute('stroke', '#FFFFFF');
+                eyesGroup.innerHTML = `
+                    <g class="animate-eye-glow"><circle cx="110" cy="98" r="13" fill="#F59E0B" /><circle cx="110" cy="98" r="10" fill="#D97706" /><circle cx="106" cy="94" r="4" fill="#FFFFFF" /><circle cx="113" cy="101" r="2" fill="#FFFFFF" /></g>
+                    <g class="animate-eye-glow"><circle cx="170" cy="98" r="13" fill="#F59E0B" /><circle cx="170" cy="98" r="10" fill="#D97706" /><circle cx="166" cy="94" r="4" fill="#FFFFFF" /><circle cx="173" cy="101" r="2" fill="#FFFFFF" /></g>`;
+            } else if (state === 'thinking') {
+                stateLabel.textContent = "상태: 신중하게 생각 중";
+                mouth.setAttribute('d', 'M 134 125 L 146 125');
+                mouth.setAttribute('fill', 'none');
+                mouth.setAttribute('stroke', '#FFFFFF');
+                eyesGroup.innerHTML = `
+                    <g><circle cx="110" cy="94" r="13" fill="#F59E0B" /><circle cx="110" cy="94" r="10" fill="#D97706" /><circle cx="110" cy="89" r="4" fill="#FFFFFF" /></g>
+                    <g><circle cx="170" cy="94" r="13" fill="#F59E0B" /><circle cx="170" cy="94" r="10" fill="#D97706" /><circle cx="170" cy="89" r="4" fill="#FFFFFF" /></g>`;
+            } else if (state === 'curious') {
+                mascotContainer.className = "w-full flex-1 flex items-center justify-center relative py-1 animate-curious";
+                stateLabel.textContent = "상태: 너무 궁금해하는 중! 🤔";
+                mouth.setAttribute('d', 'M 134 125 Q 140 120 146 125');
+                mouth.setAttribute('fill', 'none');
+                mouth.setAttribute('stroke', '#FFFFFF');
+                armsSvg = `
+                    <path d="M 85 165 C 65 170 55 190 62 205 C 68 212 78 208 80 198 C 76 188 85 178 88 172" fill="#EAD7C3" stroke="#54331C" stroke-width="3" stroke-linecap="round" />
+                    <circle cx="60" cy="204" r="8" fill="#8C5A3C" stroke="#54331C" stroke-width="2.5" />
+                    <path d="M 195 165 C 205 170 195 185 160 162" fill="#EAD7C3" stroke="#54331C" stroke-width="3" stroke-linecap="round" />
+                    <circle cx="155" cy="160" r="8" fill="#8C5A3C" stroke="#54331C" stroke-width="2.5" />
+                `;
+                eyesGroup.innerHTML = `
+                    <g><circle cx="110" cy="96" r="13" fill="#F59E0B" /><circle cx="110" cy="96" r="10" fill="#D97706" /><circle cx="106" cy="92" r="4" fill="#FFFFFF" /><circle cx="113" cy="99" r="2" fill="#FFFFFF" /></g>
+                    <g><circle cx="170" cy="96" r="13" fill="#F59E0B" /><circle cx="170" cy="96" r="10" fill="#D97706" /><circle cx="166" cy="92" r="4" fill="#FFFFFF" /><circle cx="173" cy="99" r="2" fill="#FFFFFF" /></g>
+                    <text x="186" y="80" font-family="sans-serif" font-weight="900" font-size="20" fill="#F59E0B">?</text>`;
+            } else if (state === 'surprised') {
+                stateLabel.textContent = "상태: 바삭함에 신나는 중! ⚡";
+                mouth.setAttribute('d', 'M 132 120 Q 140 132 148 120 Z');
+                mouth.setAttribute('fill', '#D97706');
+                mouth.setAttribute('stroke', '#FFFFFF');
+                eyesGroup.innerHTML = `
+                    <g class="animate-pulse"><circle cx="110" cy="96" r="13" fill="#F59E0B" /><circle cx="110" cy="96" r="10" fill="#D97706" /><circle cx="106" cy="92" r="3.5" fill="#FFFFFF" /><circle cx="113" cy="99" r="1.8" fill="#FFFFFF" /></g>
+                    <g class="animate-pulse"><circle cx="170" cy="96" r="13" fill="#F59E0B" /><circle cx="170" cy="96" r="10" fill="#D97706" /><circle cx="166" cy="92" r="3.5" fill="#FFFFFF" /><circle cx="173" cy="99" r="1.8" fill="#FFFFFF" /></g>
+                    ${symbolSvg}`;
+            } else if (state === 'happy') {
+                stateLabel.textContent = "상태: 기분 좋아짐! ✨";
+                mouth.setAttribute('d', 'M 130 120 Q 140 135 150 120 Z');
+                mouth.setAttribute('fill', '#D97706');
+                mouth.setAttribute('stroke', '#FFFFFF');
+                eyesGroup.innerHTML = `
+                    <path d="M 98 100 Q 110 86 122 100" stroke="#F59E0B" stroke-width="4.5" stroke-linecap="round" fill="none" />
+                    <path d="M 158 100 Q 170 86 182 100" stroke="#F59E0B" stroke-width="4.5" stroke-linecap="round" fill="none" />
+                    ${symbolSvg}`;
+            } else if (state === 'excited') {
+                mascotContainer.className = "w-full flex-1 flex items-center justify-center relative py-1 animate-excited";
+                stateLabel.textContent = "상태: 신나서 춤추는 중! 🎉";
+                mouth.setAttribute('d', 'M 130 118 Q 140 138 150 118 Z');
+                mouth.setAttribute('fill', '#B45309');
+                mouth.setAttribute('stroke', '#FFFFFF');
+                armsSvg = `
+                    <path d="M 85 165 C 65 150 55 130 50 115" fill="#EAD7C3" stroke="#54331C" stroke-width="3" stroke-linecap="round" />
+                    <circle cx="48" cy="112" r="8" fill="#8C5A3C" stroke="#54331C" stroke-width="2.5" />
+                    <path d="M 195 165 C 215 150 225 130 230 115" fill="#EAD7C3" stroke="#54331C" stroke-width="3" stroke-linecap="round" />
+                    <circle cx="232" cy="112" r="8" fill="#8C5A3C" stroke="#54331C" stroke-width="2.5" />
+                `;
+                eyesGroup.innerHTML = `
+                    <g class="animate-pulse-heart"><path d="M 110 104 C 98 92 90 98 110 110 C 130 98 122 92 110 104 Z" fill="#D97706" stroke="#B45309" stroke-width="1.2" /></g>
+                    <g class="animate-pulse-heart"><path d="M 170 104 C 158 92 150 98 170 110 C 190 98 182 92 170 104 Z" fill="#D97706" stroke="#B45309" stroke-width="1.2" /></g>
+                    ${symbolSvg}`;
+            }
+
+            armsGroup.innerHTML = armsSvg;
+        }
+
+        function startSurvey() {
+            const studentId = document.getElementById('inputStudentId').value.trim();
+            const nickname = document.getElementById('inputNickname').value.trim();
+
+            if (!studentId || !nickname) {
+                alert('학생 고유번호와 닉네임을 모두 입력해 주세요!');
+                return;
+            }
+
+            currentUser = { studentId, nickname };
+            currentAnswers = {};
+            currentStep = 1;
+
+            document.getElementById('viewRegister').classList.add('hidden');
+            document.getElementById('viewSurvey').classList.remove('hidden');
+            document.getElementById('surveyProgressContainer').classList.remove('hidden');
+
+            renderQuestion();
+            updateMascotState('thinking', `반가워, <b>${nickname}</b> 학생! 너의 최애 쿠키 취향을 알려줘! 😋`);
+        }
+
+        function renderQuestion() {
+            const qIndex = currentStep - 1;
+            const totalQ = surveyQuestions.length;
+            const qData = surveyQuestions[qIndex];
+
+            document.getElementById('questionCategory').textContent = qData.category;
+            document.getElementById('questionNumber').textContent = `질문 ${currentStep}/${totalQ}`;
+            document.getElementById('progressStepText').textContent = `질문 ${currentStep} / ${totalQ}`;
+            document.getElementById('progressBar').style.width = `${(currentStep / totalQ) * 100}%`;
+            document.getElementById('questionTitle').textContent = qData.title;
+
+            const container = document.getElementById('optionsContainer');
+            container.innerHTML = '';
+
+            const customWrapper = document.getElementById('customInputWrapper');
+            const customInput = document.getElementById('customInputText');
+            customWrapper.classList.add('hidden');
+            customInput.value = '';
+
+            qData.options.forEach((optText) => {
+                const isCustom = optText.includes('기타');
+                const isSelected = currentAnswers[qData.id]?.selected === optText;
+
+                const btn = document.createElement('button');
+                btn.className = `p-4 text-left font-bold text-sm rounded-2xl border-2 transition duration-200 flex items-center justify-between ${
+                    isSelected 
+                    ? 'bg-amber-700 border-amber-800 text-white shadow-md shadow-amber-700/20' 
+                    : 'bg-slate-50 hover:bg-amber-50 border-slate-200 text-slate-700'
+                }`;
+
+                btn.innerHTML = `<span>${optText}</span><i class="fa-solid ${isSelected ? 'fa-circle-check text-white' : 'fa-circle text-slate-300'} text-base"></i>`;
+                btn.onclick = () => selectOption(qData.id, optText, isCustom);
+                container.appendChild(btn);
+            });
+
+            if (currentAnswers[qData.id]?.isCustom) {
+                customWrapper.classList.remove('hidden');
+                customInput.value = currentAnswers[qData.id].text || '';
+            }
+
+            document.getElementById('btnPrev').style.visibility = currentStep === 1 ? 'hidden' : 'visible';
+            document.getElementById('btnNext').querySelector('span').textContent = currentStep === totalQ ? '검사 제출하기' : '다음 질문';
+        }
+
+        function selectOption(qId, optionText, isCustom) {
+            const customWrapper = document.getElementById('customInputWrapper');
+            const customInput = document.getElementById('customInputText');
+            
+            if (isCustom) {
+                customWrapper.classList.remove('hidden');
+                customInput.focus();
+                const val = customInput.value.trim();
+                currentAnswers[qId] = { selected: optionText, isCustom: true, text: val };
+                
+                const randomCuriousSpeech = CURIOUS_DIALOGUES[Math.floor(Math.random() * CURIOUS_DIALOGUES.length)];
+                updateMascotState('curious', randomCuriousSpeech);
+            } else {
+                customWrapper.classList.add('hidden');
+                currentAnswers[qId] = { selected: optionText, isCustom: false, text: optionText };
+                
+                let matchedRule = REACTION_RULES.find(r => r.keywords.some(kw => optionText.includes(kw)));
+                if (matchedRule) {
+                    updateMascotState(matchedRule.state, matchedRule.text, matchedRule.symbol);
+                } else {
+                    updateMascotState('happy', `좋은 선택이야! ${optionText} 취향 저장 완료! 👍`, '♪');
+                }
+            }
+            renderQuestion();
+        }
+
+        function handleCustomInputText(val) {
+            const qId = surveyQuestions[currentStep - 1].id;
+            if (currentAnswers[qId]) {
+                currentAnswers[qId].text = val.trim();
+            }
+        }
+
+        function prevQuestion() {
+            if (currentStep > 1) {
+                currentStep--;
+                renderQuestion();
+            }
+        }
+
+        function nextQuestion() {
+            const qId = surveyQuestions[currentStep - 1].id;
+
+            if (!currentAnswers[qId]) {
+                alert('옵션을 선택해 주세요!');
+                return;
+            }
+
+            if (currentAnswers[qId].isCustom) {
+                const txt = document.getElementById('customInputText').value.trim();
+                if (!txt) {
+                    alert('기타 내용을 입력해 주세요!');
+                    return;
+                }
+                currentAnswers[qId].text = txt;
+            }
+
+            if (currentStep < surveyQuestions.length) {
+                currentStep++;
+                renderQuestion();
+            } else {
+                submitSurvey();
+            }
+        }
+
+        function getRecommendedCookie(answers) {
+            const taste = answers.taste?.text || '';
+            const texture = answers.texture?.text || '';
+
+            if (taste.includes('단맛') || taste.includes('초코')) {
+                if (texture.includes('바삭')) return { name: '바삭한 크런치 초코칩 쿠키', desc: '진한 초콜릿의 달콤함과 입안 가득 씹히는 바삭함이 스트레스를 날려줍니다!' };
+                if (texture.includes('부드러움')) return { name: '입에서 녹는 멜팅 스위트 쿠키', desc: '폭신하고 부드러운 케이크 식감에 달콤한 수제 카라멜이 가득 얹어진 디저트입니다.' };
+                return { name: '쫀득한 수제 딥초코 르뱅쿠키', desc: '분석 결과, 묵직하고 달콤하며 쫀득함이 꽉 찬 최강의 당 충전 쿠키가 당신과 잘 어울립니다!' };
+            } else if (taste.includes('짠맛') || taste.includes('솔티드')) {
+                return { name: '단짠 단짠 솔티드 버터 쿠키', desc: '고소한 프랑스 버터 향과 짭조름한 굵은 소금이 오묘하게 어우러진 최고급 기네스 쿠키입니다!' };
+            } else if (taste.includes('담백') || taste.includes('곡물') || taste.includes('견과')) {
+                return { name: '고소함 가득 곡물 견과류 쿠키', desc: '오트밀과 고소한 아몬드가 듬뿍 들어가 건강하면서도 질리지 않는 깔끔한 최애 쿠키입니다!' };
+            } else if (taste.includes('고소') || taste.includes('치즈')) {
+                return { name: '진한 황치즈 에멘탈 쿠키', desc: '진한 치즈의 풍미가 입안 전체를 감싸는 고소하고 단단한 감성 디저트 쿠키입니다!' };
+            }
+
+            return { name: '나만의 클래식 버터 쿠키', desc: '고객님의 개성 있고 특별한 취향에 어울리는 풍미 가득 수제 맞춤형 쿠키입니다!' };
+        }
+
+        async function submitSurvey() {
+            const timestamp = new Date().toLocaleString('ko-KR');
+            const submission = {
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                studentId: currentUser.studentId,
+                nickname: currentUser.nickname,
+                timestamp,
+                answers: JSON.parse(JSON.stringify(currentAnswers))
+            };
+
+            surveyDatabase.push(submission);
+            await pushCloudData(submission);
+
+            document.getElementById('viewSurvey').classList.add('hidden');
+            document.getElementById('surveyProgressContainer').classList.add('hidden');
+            document.getElementById('viewResult').classList.remove('hidden');
+
+            document.getElementById('resStudentId').textContent = currentUser.studentId;
+            document.getElementById('resNickname').textContent = currentUser.nickname;
+
+            const rec = getRecommendedCookie(currentAnswers);
+            document.getElementById('resCookieTypeBadge').textContent = rec.name;
+            document.getElementById('resAiDesc').textContent = rec.desc;
+
+            const summaryGrid = document.getElementById('resSummaryGrid');
+            summaryGrid.innerHTML = '';
+
+            surveyQuestions.forEach(q => {
+                const ansObj = currentAnswers[q.id];
+                let displayText = ansObj?.text || '-';
+                if (ansObj?.isCustom && ansObj?.text) {
+                    displayText = `기타: ${ansObj.text}`;
+                }
+
+                const card = document.createElement('div');
+                card.className = "bg-white/80 p-2.5 rounded-xl border border-amber-100";
+                card.innerHTML = `<span class="text-slate-400 block font-bold">${q.category}</span><span class="font-extrabold text-slate-800 text-sm">${displayText}</span>`;
+                summaryGrid.appendChild(card);
+            });
+
+            updateMascotState('excited', `분석 끝! ${currentUser.nickname} 학생은 **'${rec.name}'** 타입이야! 🎉`, '♥');
+        }
+
+        function resetAppForNext() {
+            document.getElementById('inputStudentId').value = '';
+            document.getElementById('inputNickname').value = '';
+            currentAnswers = {};
+            currentStep = 0;
+
+            document.getElementById('viewResult').classList.add('hidden');
+            document.getElementById('viewRegister').classList.remove('hidden');
+
+            updateMascotState('neutral', "안녕! 나는 쿠키봇이야! 🍪<br>너만을 위한 최적의 쿠키 취향을 찾아줄게!");
+        }
+
+        // ================================================================
+        // ⚙️ 관리자 시스템
+        // ================================================================
+        function openAdminModal() {
+            document.getElementById('adminModal').classList.remove('hidden');
+            document.getElementById('adminAuthContainer').classList.remove('hidden');
+            document.getElementById('adminDashboardContainer').classList.add('hidden');
+            document.getElementById('adminPasswordInput').value = '';
+        }
+
+        function closeAdminModal() {
+            document.getElementById('adminModal').classList.add('hidden');
+        }
+
+        async function handleAdminLogin(e) {
+            e.preventDefault();
+            const pass = document.getElementById('adminPasswordInput').value;
+            if (pass === '3125') {
+                document.getElementById('adminAuthContainer').classList.add('hidden');
+                document.getElementById('adminDashboardContainer').classList.remove('hidden');
+                refreshAdminData();
+                await fetchCloudData(false);
+            } else {
+                alert('비밀번호가 오답입니다.');
+            }
+        }
+
+        function switchAdminTab(tabName) {
+            ['Analytics', 'Logs', 'CustomLogs', 'Editor'].forEach(t => {
+                const el = document.getElementById(`adminTab${t}`);
+                const btn = document.getElementById(`tabBtn${t}`);
+                if (el) el.classList.add('hidden');
+                if (btn) btn.className = "px-4 py-2.5 rounded-t-xl text-xs font-bold text-slate-500 hover:text-slate-800";
+            });
+
+            if (tabName === 'analytics') {
+                document.getElementById('adminTabAnalytics').classList.remove('hidden');
+                document.getElementById('tabBtnAnalytics').className = "px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 border-amber-600 text-amber-800 bg-white shadow-sm";
+            } else if (tabName === 'logs') {
+                document.getElementById('adminTabLogs').classList.remove('hidden');
+                document.getElementById('tabBtnLogs').className = "px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 border-amber-600 text-amber-800 bg-white shadow-sm";
+            } else if (tabName === 'customLogs') {
+                document.getElementById('adminTabCustomLogs').classList.remove('hidden');
+                document.getElementById('tabBtnCustomLogs').className = "px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 border-amber-600 text-amber-800 bg-white shadow-sm";
+            } else if (tabName === 'editor') {
+                document.getElementById('adminTabEditor').classList.remove('hidden');
+                document.getElementById('tabBtnEditor').className = "px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 border-amber-600 text-amber-800 bg-white shadow-sm";
+                renderEditorQuestions();
+            }
+        }
+
+        function refreshAdminData() {
+            document.getElementById('submissionCountBadge').textContent = surveyDatabase.length;
+            const tbody = document.getElementById('logsTableBody');
+            const customTbody = document.getElementById('customLogsTableBody');
+            
+            tbody.innerHTML = '';
+            customTbody.innerHTML = '';
+
+            let totalCustomCount = 0;
+
+            if (surveyDatabase.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">저장된 데이터가 없습니다.</td></tr>`;
+                customTbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">작성된 기타 입력 항목이 없습니다.</td></tr>`;
+            } else {
+                surveyDatabase.forEach(item => {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-slate-50 border-b border-slate-100";
+                    
+                    let answersSummaryList = [];
+                    surveyQuestions.forEach(q => {
+                        const ans = item.answers[q.id];
+                        if (ans) {
+                            if (ans.isCustom) {
+                                answersSummaryList.push(`<span class="inline-block bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded text-[11px] font-bold mr-1 mb-1"><b>${q.category}:</b> 기타 (${ans.text || '내용없음'})</span>`);
+                                
+                                totalCustomCount++;
+                                const customTr = document.createElement('tr');
+                                customTr.className = "hover:bg-amber-50/50 border-b border-slate-100";
+                                customTr.innerHTML = `
+                                    <td class="p-3 text-slate-400 text-[11px]">${item.timestamp}</td>
+                                    <td class="p-3 font-bold text-slate-800">${item.studentId}</td>
+                                    <td class="p-3 font-bold text-amber-800">${item.nickname}</td>
+                                    <td class="p-3 font-extrabold text-amber-900">${q.category}</td>
+                                    <td class="p-3 font-extrabold text-slate-900 bg-amber-50/80 rounded-lg">${ans.text || '(작성 내용 없음)'}</td>
+                                    <td class="p-3 text-center">
+                                        <button onclick="openEditLogModal(${item.id})" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[11px] font-bold shadow-sm">수정</button>
+                                    </td>
+                                `;
+                                customTbody.appendChild(customTr);
+
+                            } else {
+                                answersSummaryList.push(`<span class="inline-block bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded text-[11px] font-bold mr-1 mb-1"><b>${q.category}:</b> ${ans.text}</span>`);
+                            }
+                        }
+                    });
+
+                    tr.innerHTML = `
+                        <td class="p-3 text-center"><input type="checkbox" class="log-checkbox" data-id="${item.id}"></td>
+                        <td class="p-3 text-slate-400 text-[11px]">${item.timestamp}</td>
+                        <td class="p-3 font-bold text-slate-800">${item.studentId}</td>
+                        <td class="p-3 font-bold text-amber-800">${item.nickname}</td>
+                        <td class="p-3 leading-relaxed">${answersSummaryList.join('')}</td>
+                        <td class="p-3 text-center">
+                            <div class="flex items-center justify-center gap-1">
+                                <button onclick="openEditLogModal(${item.id})" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[11px] font-bold shadow-sm whitespace-nowrap">수정</button>
+                                <button onclick="deleteSingleLog(${item.id})" class="px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded text-[11px] font-bold whitespace-nowrap">삭제</button>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                if (totalCustomCount === 0) {
+                    customTbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">작성된 기타 입력 항목이 없습니다.</td></tr>`;
+                }
+            }
+
+            document.getElementById('customCountBadge').textContent = totalCustomCount;
+            renderCharts();
+        }
+
+        function openEditLogModal(id) {
+            const targetLog = surveyDatabase.find(item => item.id === id);
+            if (!targetLog) return;
+
+            document.getElementById('editLogTargetId').value = id;
+            document.getElementById('editStudentId').value = targetLog.studentId;
+            document.getElementById('editNickname').value = targetLog.nickname;
+
+            const container = document.getElementById('editAnswersFormContainer');
+            container.innerHTML = '';
+
+            surveyQuestions.forEach(q => {
+                const ans = targetLog.answers[q.id] || { selected: q.options[0], isCustom: false, text: q.options[0] };
+                const fieldDiv = document.createElement('div');
+                fieldDiv.className = "bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1.5";
+                
+                let selectOptionsHtml = q.options.map(opt => `<option value="${opt}" ${ans.selected === opt ? 'selected' : ''}>${opt}</option>`).join('');
+
+                fieldDiv.innerHTML = `
+                    <label class="block text-xs font-black text-amber-900">${q.category}</label>
+                    <div class="grid grid-cols-1 gap-2">
+                        <select onchange="handleAdminEditOptionChange('${q.id}', this.value)" id="editOptSelect_${q.id}" class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800">
+                            ${selectOptionsHtml}
+                        </select>
+                        <input type="text" id="editCustomTxt_${q.id}" value="${ans.isCustom ? (ans.text || '') : ''}" 
+                               placeholder="기타 내용을 작성하세요" 
+                               class="${ans.selected.includes('기타') ? '' : 'hidden'} w-full px-3 py-1.5 bg-amber-50 border border-amber-300 rounded-lg text-xs font-bold text-slate-800">
+                    </div>
+                `;
+                container.appendChild(fieldDiv);
+            });
+
+            document.getElementById('editLogModal').classList.remove('hidden');
+        }
+
+        function handleAdminEditOptionChange(qId, selectedVal) {
+            const customInput = document.getElementById(`editCustomTxt_${qId}`);
+            if (selectedVal.includes('기타')) {
+                customInput.classList.remove('hidden');
+                customInput.focus();
+            } else {
+                customInput.classList.add('hidden');
+            }
+        }
+
+        function closeEditLogModal() {
+            document.getElementById('editLogModal').classList.add('hidden');
+        }
+
+        async function saveLogEdit() {
+            const id = parseInt(document.getElementById('editLogTargetId').value);
+            const targetIndex = surveyDatabase.findIndex(item => item.id === id);
+            if (targetIndex === -1) return;
+
+            const newStudentId = document.getElementById('editStudentId').value.trim();
+            const newNickname = document.getElementById('editNickname').value.trim();
+
+            if (!newStudentId || !newNickname) {
+                alert('학생 번호와 닉네임을 입력해 주세요.');
+                return;
+            }
+
+            surveyDatabase[targetIndex].studentId = newStudentId;
+            surveyDatabase[targetIndex].nickname = newNickname;
+
+            surveyQuestions.forEach(q => {
+                const selectedOpt = document.getElementById(`editOptSelect_${q.id}`).value;
+                const isCustom = selectedOpt.includes('기타');
+                const customTxt = isCustom ? document.getElementById(`editCustomTxt_${q.id}`).value.trim() : selectedOpt;
+
+                surveyDatabase[targetIndex].answers[q.id] = {
+                    selected: selectedOpt,
+                    isCustom: isCustom,
+                    text: customTxt
+                };
+            });
+
+            await overwriteCloudData();
+            closeEditLogModal();
+            refreshAdminData();
+            alert('학생 응답 정보가 성공적으로 수정되었습니다.');
+        }
+
+        function toggleSelectAllLogs(checked) {
+            document.querySelectorAll('.log-checkbox').forEach(cb => cb.checked = checked);
+        }
+
+        async function deleteSingleLog(id) {
+            if (confirm('해당 응답 항목을 삭제하시겠습니까?')) {
+                surveyDatabase = surveyDatabase.filter(item => item.id !== id);
+                await overwriteCloudData();
+                refreshAdminData();
+            }
+        }
+
+        async function deleteSelectedLogs() {
+            const checkedBoxes = document.querySelectorAll('.log-checkbox:checked');
+            if (checkedBoxes.length === 0) {
+                alert('삭제할 항목을 체크해 주세요.');
+                return;
+            }
+
+            if (confirm(`선택한 ${checkedBoxes.length}개의 항목을 삭제하시겠습니까?`)) {
+                const idsToDelete = Array.from(checkedBoxes).map(cb => parseInt(cb.dataset.id));
+                surveyDatabase = surveyDatabase.filter(item => !idsToDelete.includes(item.id));
+                await overwriteCloudData();
+                refreshAdminData();
+            }
+        }
+
+        function renderCharts() {
+            const total = surveyDatabase.length;
+            const tasteCounts = {};
+            const textureCounts = {};
+
+            surveyDatabase.forEach(item => {
+                const t = item.answers.taste?.selected || '기타';
+                const tx = item.answers.texture?.selected || '기타';
+                tasteCounts[t] = (tasteCounts[t] || 0) + 1;
+                textureCounts[tx] = (textureCounts[tx] || 0) + 1;
+            });
+
+            if (chartInstances.taste) chartInstances.taste.destroy();
+            if (chartInstances.texture) chartInstances.texture.destroy();
+
+            const ctxTaste = document.getElementById('chartTaste').getContext('2d');
+            chartInstances.taste = new Chart(ctxTaste, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(tasteCounts),
+                    datasets: [{
+                        data: Object.values(tasteCounts).map(v => total ? ((v / total) * 100).toFixed(1) : 0),
+                        backgroundColor: ['#D97706', '#B45309', '#78350F', '#F59E0B', '#8C5A3C']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom', labels: { font: { size: 10 } } } }
+                }
+            });
+
+            const ctxTexture = document.getElementById('chartTexture').getContext('2d');
+            chartInstances.texture = new Chart(ctxTexture, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(textureCounts),
+                    datasets: [{
+                        label: '비율 (%)',
+                        data: Object.values(textureCounts).map(v => total ? ((v / total) * 100).toFixed(1) : 0),
+                        backgroundColor: '#D97706'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, max: 100 } }
+                }
+            });
+        }
+
+        function renderEditorQuestions() {
+            const container = document.getElementById('questionsEditorContainer');
+            container.innerHTML = '';
+
+            surveyQuestions.forEach((q, qIdx) => {
+                const card = document.createElement('div');
+                card.className = "bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3";
+                
+                card.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-black text-amber-800">질문 ${qIdx + 1}</span>
+                        <button onclick="removeQuestion(${qIdx})" class="text-rose-600 hover:text-rose-800 text-xs font-bold">
+                            <i class="fa-solid fa-trash"></i> 질문 삭제
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="text" value="${q.category}" onchange="updateQuestionCategory(${qIdx}, this.value)" placeholder="카테고리명"
+                               class="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800">
+                        <input type="text" value="${q.title}" onchange="updateQuestionTitle(${qIdx}, this.value)" placeholder="질문 제목"
+                               class="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800">
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="block text-[11px] font-bold text-slate-500">선택지 옵션 리스트:</label>
+                        ${q.options.map((opt, optIdx) => `
+                            <div class="flex items-center gap-2">
+                                <input type="text" value="${opt}" onchange="updateOptionText(${qIdx},${optIdx}, this.value)"
+                                       class="flex-1 px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700">
+                                <button onclick="removeOption(${qIdx},${optIdx})" class="text-slate-400 hover:text-rose-600 text-xs px-1">&times;</button>
+                            </div>
+                        `).join('')}
+                        <button onclick="addOption(${qIdx})" class="mt-1 text-amber-700 font-bold text-xs hover:underline">+ 옵션 추가</button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function updateQuestionCategory(qIdx, val) { surveyQuestions[qIdx].category = val; overwriteCloudData(); }
+        function updateQuestionTitle(qIdx, val) { surveyQuestions[qIdx].title = val; overwriteCloudData(); }
+        function updateOptionText(qIdx, optIdx, val) { surveyQuestions[qIdx].options[optIdx] = val; overwriteCloudData(); }
+        function addOption(qIdx) { surveyQuestions[qIdx].options.push('새 선택지'); overwriteCloudData(); renderEditorQuestions(); }
+        function removeOption(qIdx, optIdx) {
+            if (surveyQuestions[qIdx].options.length <= 2) { alert('최소 2개의 선택지가 필요합니다.'); return; }
+            surveyQuestions[qIdx].options.splice(optIdx, 1);
+            overwriteCloudData();
+            renderEditorQuestions();
+        }
+        function addNewQuestion() {
+            surveyQuestions.push({
+                id: `custom_${Date.now()}`,
+                category: '추가 카테고리',
+                title: '새로운 질문을 입력하세요?',
+                options: ['선택지 1', '선택지 2', '기타 (직접 입력)']
+            });
+            overwriteCloudData();
+            renderEditorQuestions();
+        }
+        function removeQuestion(qIdx) {
+            if (surveyQuestions.length <= 1) { alert('최소 1개의 질문이 존재해야 합니다.'); return; }
+            if (confirm('해당 질문을 삭제하시겠습니까?')) {
+                surveyQuestions.splice(qIdx, 1);
+                overwriteCloudData();
+                renderEditorQuestions();
+            }
+        }
+
+        async function confirmResetData() {
+            if (confirm('모든 기기의 데이터 및 설문 통계를 초기화하시겠습니까?')) {
+                surveyDatabase = [];
+                await overwriteCloudData();
+                refreshAdminData();
+                alert('성공적으로 초기화되었습니다.');
+            }
+        }
+
+        function exportCSV() {
+            if (surveyDatabase.length === 0) { alert('내보낼 데이터가 없습니다.'); return; }
+            let csv = '\uFEFF일시,학생고유번호,닉네임,설문 응답 상세\n';
+            surveyDatabase.forEach(item => {
+                let ansDetails = [];
+                surveyQuestions.forEach(q => {
+                    const ans = item.answers[q.id];
+                    if (ans) {
+                        const txt = ans.isCustom ? `기타(${ans.text})` : ans.text;
+                        ansDetails.push(`${q.category}:${txt}`);
+                    }
+                });
+                csv += `"${item.timestamp}","${item.studentId}","${item.nickname}","${ansDetails.join(' / ')}"\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `쿠키취향검사_결과_${new Date().toISOString().slice(0,10)}.csv`;
+            link.click();
+        }
+    </script>
+</body>
+</html>
